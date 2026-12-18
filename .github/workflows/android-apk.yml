@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -69,6 +69,12 @@ jobs:
             --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID" \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID"
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: whatomate-android-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
       - name: Build release APK
         run: |
           flutter build apk --release \
@@ -76,12 +82,6 @@ jobs:
             --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID" \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID"
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: whatomate-android-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
