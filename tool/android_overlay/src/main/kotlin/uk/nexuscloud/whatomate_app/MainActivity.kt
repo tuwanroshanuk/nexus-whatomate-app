@@ -21,10 +21,10 @@ import org.json.JSONObject
 
 class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
     companion object {
-        private var activity = WeakReference<MainActivity>(null)
+        private var activeInstance = WeakReference<MainActivity>(null)
 
         fun tokenChanged() {
-            activity.get()?.let { owner -> owner.runOnUiThread {
+            activeInstance.get()?.let { owner -> owner.runOnUiThread {
                 owner.eventSink?.success(mapOf("action" to "token_changed"))
             } }
         }
@@ -40,7 +40,7 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        activity = WeakReference(this)
+        activeInstance = WeakReference(this)
         TelecomCallBridge.initialize(this)
         CallNotificationHelper.createCallChannel(this)
         MessageNotificationHelper.createChannel(this)
