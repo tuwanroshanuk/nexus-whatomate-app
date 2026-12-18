@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import shutil
+import os
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +19,7 @@ native_dst = APP / "src" / "main" / "kotlin"
 if native_src.exists():
     shutil.copytree(native_src, native_dst, dirs_exist_ok=True)
 
-# Install the supplied adaptive, maskable and monochrome Nexus launcher icons
+# Install the supplied adaptive, maskable and monochrome Codait launcher icons
 # after Flutter creates the Android scaffold. Keeping these in the overlay
 # makes CI builds reproducible without checking generated platform files in.
 if RES.exists():
@@ -48,7 +49,28 @@ elif "androidx.core:core-telecom" not in gradle:
         '    implementation("androidx.core:core-ktx:1.17.0")\n    implementation("androidx.core:core-telecom:1.0.0")\n',
         1,
     )
+gradle = gradle.replace("minSdk = flutter.minSdkVersion", "minSdk = maxOf(24, flutter.minSdkVersion)")
 gradle_path.write_text(gradle)
+
+# FirebaseInitProvider needs these resources before a cold-start background
+# message arrives. These are Android client identifiers, never server keys.
+values = {
+    "google_app_id": "FIREBASE_APP_ID",
+    "google_api_key": "FIREBASE_API_KEY",
+    "project_id": "FIREBASE_PROJECT_ID",
+    "gcm_defaultSenderId": "FIREBASE_SENDER_ID",
+}
+resources = ET.Element("resources")
+for key, env in values.items():
+    if os.getenv(env):
+        ET.SubElement(resources, "string", name=key, translatable="false").text = os.environ[env].strip()
+values_path = APP / "src/main/res/values/codait_firebase.xml"
+values_path.parent.mkdir(parents=True, exist_ok=True)
+ET.ElementTree(resources).write(values_path, encoding="utf-8")
+font_dir = APP / "src/main/res/font"
+font_dir.mkdir(exist_ok=True)
+shutil.copyfile(ROOT / "assets/branding/oswald.ttf", font_dir / "oswald.ttf")
+
 
 manifest_path = APP / "src" / "main" / "AndroidManifest.xml"
 ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
@@ -68,6 +90,7 @@ permissions = [
     "android.permission.VIBRATE",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    "android.permission.FOREGROUND_SERVICE_PHONE_CALL",
     "android.permission.MANAGE_OWN_CALLS",
 ]
 existing_permissions = {
@@ -84,16 +107,14 @@ if application is None:
     raise SystemExit("AndroidManifest application node missing")
 application.set(ANDROID_NS + "icon", "@mipmap/ic_launcher")
 application.set(ANDROID_NS + "roundIcon", "@mipmap/ic_launcher")
-application.set(ANDROID_NS + "label", "Nexus One")
+application.set(ANDROID_NS + "label", "Codait One")
 
 # Flutter's generated MainActivity is replaced by our overlay; make it able to
 # receive fresh call intents while an existing instance is alive.
 for activity in application.findall("activity"):
     name = activity.get(ANDROID_NS + "name") or ""
     if name.endswith("MainActivity"):
-        activity.set(ANDROID_NS + "launchMode", "singleTop")
-        activity.set(ANDROID_NS + "showWhenLocked", "true")
-        activity.set(ANDROID_NS + "turnScreenOn", "true")
+        activity.set(ANDROID_NS + "launchMode", "singleTask")
 
 service_name = ".WhatomateMessagingService"
 if not any(s.get(ANDROID_NS + "name") == service_name for s in application.findall("service")):
@@ -109,6 +130,8 @@ if not any(a.get(ANDROID_NS + "name") == call_activity_name for a in application
     activity = ET.SubElement(application, "activity")
     activity.set(ANDROID_NS + "name", call_activity_name)
     activity.set(ANDROID_NS + "exported", "false")
+    activity.set(ANDROID_NS + "launchMode", "singleTop")
+    activity.set(ANDROID_NS + "taskAffinity", "uk.nexuscloud.whatomate_app.ring")
     activity.set(ANDROID_NS + "excludeFromRecents", "true")
     activity.set(ANDROID_NS + "showWhenLocked", "true")
     activity.set(ANDROID_NS + "turnScreenOn", "true")

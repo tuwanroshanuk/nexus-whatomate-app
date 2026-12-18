@@ -2,7 +2,10 @@ package uk.nexuscloud.whatomate_app
 
 import android.Manifest
 import android.app.Activity
-import android.app.NotificationManager
+import android.os.Build
+import android.view.WindowManager
+import android.graphics.drawable.GradientDrawable
+import java.lang.ref.WeakReference
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -17,6 +20,15 @@ import androidx.core.content.ContextCompat
 
 class IncomingCallActivity : Activity() {
     companion object {
+        @Volatile private var current = WeakReference<IncomingCallActivity>(null)
+        fun dismiss(id: String) {
+            val activity = current.get() ?: return
+            activity.runOnUiThread {
+                val raw = activity.intent.getStringExtra(EXTRA_PAYLOAD) ?: return@runOnUiThread
+                val json = org.json.JSONObject(raw)
+                if (json.optString("id").ifBlank { json.optString("transfer_id") } == id) activity.finish()
+            }
+        }
         const val EXTRA_PAYLOAD = "payload"
         const val EXTRA_CALLER = "caller"
         const val EXTRA_ACTION = "direct_action"
@@ -29,8 +41,29 @@ class IncomingCallActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+        current = WeakReference(this)
+        handleIntent()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent()
+    }
+
+    private fun handleIntent() {
+        val raw = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
+        if (!CallNotificationHelper.isCurrent(this, raw)) {
+            finish()
+            return
+        }
         TelecomCallBridge.initialize(this)
 
         val directAction = intent.getStringExtra(EXTRA_ACTION)
@@ -54,19 +87,22 @@ class IncomingCallActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(48, 72, 48, 72)
-            setBackgroundColor(Color.rgb(8, 12, 24))
+            setBackgroundColor(Color.rgb(7, 56, 249))
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val title = TextView(this).apply {
             text = caller
-            textSize = 30f
+            textSize = 44f
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.oswald)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "Whatomate voice call"
+            text = "Codait One   /   Incoming voice call"
             textSize = 16f
-            setTextColor(Color.LTGRAY)
+            setTextColor(Color.rgb(217, 233, 255))
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 64)
         }
@@ -75,7 +111,15 @@ class IncomingCallActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
+        fun Button.style(fill: Int, ink: Int) {
+            background = GradientDrawable().apply { cornerRadius = 160f; setColor(fill) }
+            setTextColor(ink)
+            isAllCaps = false
+            textSize = 17f
+            minHeight = (58 * resources.displayMetrics.density).toInt()
+        }
         val decline = Button(this).apply {
+            style(Color.rgb(138, 43, 18), Color.WHITE)
             text = "Decline"
             setOnClickListener {
                 TelecomCallBridge.declineFromApp()
@@ -83,15 +127,22 @@ class IncomingCallActivity : Activity() {
             }
         }
         val answer = Button(this).apply {
+            style(Color.rgb(255, 231, 155), Color.rgb(11, 18, 57))
             text = "Answer"
             setOnClickListener { answerWithPermission() }
         }
         actions.addView(decline, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 16 })
         actions.addView(answer, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 16 })
+        val logo = android.widget.ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher_foreground)
+            setColorFilter(Color.rgb(255, 248, 235))
+        }
+        val side = (112 * resources.displayMetrics.density).toInt()
+        root.addView(logo, LinearLayout.LayoutParams(side, side))
         root.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) })
     }
 
     private fun answerWithPermission() {
@@ -123,15 +174,13 @@ class IncomingCallActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // A ringing call is intentionally not dismissed by Back; the user must
-        // explicitly answer or decline it.
-    }
-
     private fun launchFlutter(action: String) {
-        getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
         val payload = intent.getStringExtra(EXTRA_PAYLOAD) ?: "{}"
+        if (!CallNotificationHelper.isCurrent(this, payload)) {
+            finish()
+            return
+        }
+        CallNotificationHelper.cancelIncomingCall(this, answered = action == "answer", remember = action != "decline")
         startActivity(Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_CALL_ACTION, action)

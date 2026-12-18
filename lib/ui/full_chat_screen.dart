@@ -634,9 +634,8 @@ class _FullChatScreenState extends State<FullChatScreen> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _format(String before, String after) {
@@ -712,7 +711,7 @@ class _FullChatScreenState extends State<FullChatScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: nexusBlue),
+                      style: FilledButton.styleFrom(backgroundColor: cobalt),
                       onPressed: () => Navigator.pop(context, true),
                       icon: const Icon(Icons.check),
                       label: const Text('Use message'),
@@ -735,7 +734,7 @@ class _FullChatScreenState extends State<FullChatScreen> {
   Widget _composer() => SafeArea(
     top: false,
     child: Container(
-      color: nexusCream.withValues(alpha: .94),
+      color: cream.withValues(alpha: .94),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -837,14 +836,14 @@ class _FullChatScreenState extends State<FullChatScreen> {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
-        systemNavigationBarColor: nexusCream,
-        systemNavigationBarDividerColor: nexusCream,
+        systemNavigationBarColor: cream,
+        systemNavigationBarDividerColor: cream,
         systemNavigationBarIconBrightness: Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: nexusBlue,
+          backgroundColor: cobalt,
           foregroundColor: Colors.white,
           toolbarHeight: 82,
           titleSpacing: 8,
@@ -886,7 +885,7 @@ class _FullChatScreenState extends State<FullChatScreen> {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: nexusPink,
+                          color: violet,
                           borderRadius: BorderRadius.circular(9),
                         ),
                         child: Text(
@@ -963,11 +962,11 @@ class _FullChatScreenState extends State<FullChatScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
                       Icons.person_remove_outlined,
-                      color: Colors.red,
+                      color: const Color(0xff8a2b12),
                     ),
                     title: Text(
                       'Delete contact permanently',
-                      style: TextStyle(color: Colors.red),
+                      style: TextStyle(color: const Color(0xff8a2b12)),
                     ),
                   ),
                 ),
@@ -984,15 +983,15 @@ class _FullChatScreenState extends State<FullChatScreen> {
                   right: 0,
                   top: 0,
                   height: 12,
-                  child: ColoredBox(color: nexusBlue),
+                  child: ColoredBox(color: cobalt),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
                   child: Material(
-                    color: nexusPink,
-                    borderRadius: BorderRadius.circular(16),
+                    color: gold,
+                    borderRadius: BorderRadius.zero,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.zero,
                       onTap: _call,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1006,10 +1005,10 @@ class _FullChatScreenState extends State<FullChatScreen> {
                             Expanded(
                               child: Text(
                                 _callAllowed
-                                    ? 'Call Access Allowed'
+                                    ? 'Start a voice call'
                                     : callPermission['status'] == 'pending'
-                                    ? 'Call Access Pending'
-                                    : 'Request Call Access',
+                                    ? 'Call permission pending'
+                                    : 'Request call permission',
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w600,
@@ -1125,7 +1124,9 @@ class _FullChatScreenState extends State<FullChatScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xff8a2b12),
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete permanently'),
           ),
@@ -1160,7 +1161,9 @@ class _FullChatScreenState extends State<FullChatScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xff8a2b12),
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete permanently'),
           ),
@@ -1283,7 +1286,7 @@ class _FormattingToolbarState extends State<_FormattingToolbar> {
 
   @override
   Widget build(BuildContext context) => Container(
-    color: nexusCream,
+    color: cream,
     child: Row(
       children: [
         IconButton(
@@ -1331,17 +1334,21 @@ class _MessageTile extends StatelessWidget {
     final reactions = message['reactions'];
 
     final dot = Container(
-      width: 18,
-      height: 18,
+      width: 8,
+      height: 8,
       margin: const EdgeInsets.only(top: 7),
       decoration: BoxDecoration(
-        color: outgoing ? nexusPink : nexusBlue,
+        color: outgoing ? cobalt : iris,
         shape: BoxShape.circle,
       ),
     );
     final messageBody = Container(
+      decoration: BoxDecoration(
+        color: outgoing ? ice : Colors.white,
+        borderRadius: BorderRadius.circular(11),
+      ),
       constraints: const BoxConstraints(maxWidth: 330),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: outgoing
             ? CrossAxisAlignment.end
@@ -1353,7 +1360,7 @@ class _MessageTile extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: nexusCream,
+                color: cream,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(

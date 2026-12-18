@@ -15,6 +15,7 @@ class WhatomateMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         FirebaseBootstrap.saveToken(this, token)
+        MainActivity.tokenChanged()
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -22,21 +23,17 @@ class WhatomateMessagingService : FirebaseMessagingService() {
         val event = message.data["event"].orEmpty()
         val payload = message.data["payload"] ?: "{}"
 
+        if (!FirebaseBootstrap.signedIn(this)) return
         when (event) {
             "new_message" -> MessageNotificationHelper.showMessage(this, payload)
+            "push_test" -> MessageNotificationHelper.showMessage(this, payload, test = true)
             "call_transfer_waiting" -> {
-                TelecomCallBridge.reportIncoming(this, payload)
-                CallNotificationHelper.showIncomingCall(this, payload)
+                val age = if (message.sentTime > 0) System.currentTimeMillis() - message.sentTime else 0L
+                if (age < 45000L) CallNotificationHelper.showIncomingCall(this, payload, age.coerceAtLeast(0))
             }
-            "call_transfer_connected" -> CallNotificationHelper.cancelIncomingCall(this)
-            "call_transfer_completed",
-            "call_transfer_abandoned",
-            "call_transfer_no_answer",
-            "call_transfer_reassigned",
-            "call_ended" -> {
-                CallNotificationHelper.cancelIncomingCall(this)
-                TelecomCallBridge.endFromServer()
-            }
+            "call_transfer_connected", "call_transfer_completed", "call_transfer_abandoned",
+            "call_transfer_no_answer", "call_transfer_reassigned", "call_ended" ->
+                CallNotificationHelper.endMatching(this, payload, event)
         }
     }
 }

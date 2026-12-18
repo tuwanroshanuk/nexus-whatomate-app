@@ -1,7 +1,7 @@
 name: whatomate_app
-description: Official Whatomate Android and Windows client.
+description: Codait One for Android and Windows.
 publish_to: "none"
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -34,4 +34,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/branding/nexus.svg
+    - assets/branding/mark.svg
+    - assets/branding/Oswald-OFL.txt
+  fonts:
+    - family: Codait Display
+      fonts:
+        - asset: assets/branding/oswald.ttf

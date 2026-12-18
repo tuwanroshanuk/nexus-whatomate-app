@@ -94,7 +94,7 @@ class _EnhancedContactsScreenState extends State<EnhancedContactsScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New Whatomate contact'),
+        title: const Text('New Codait One contact'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
           const SizedBox(height: 10),
@@ -167,7 +167,7 @@ class _EnhancedContactsScreenState extends State<EnhancedContactsScreen>
       content: Text('$name and all related messages, notes, transfers, permissions and call history will be permanently removed. This cannot be undone.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(context, true), child: const Text('Delete permanently')),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xff8a2b12)), onPressed: () => Navigator.pop(context, true), child: const Text('Delete permanently')),
       ],
     ));
     if (confirmed != true) return;
@@ -201,7 +201,7 @@ class _EnhancedContactsScreenState extends State<EnhancedContactsScreen>
         ],
         bottom: TabBar(
           controller: tabs,
-          tabs: const [Tab(text: 'Whatomate'), Tab(text: 'Phone')],
+          tabs: const [Tab(text: 'Codait One'), Tab(text: 'Phone')],
         ),
       ),
       body: Column(children: [
@@ -327,7 +327,7 @@ class _EnhancedContactsScreenState extends State<EnhancedContactsScreen>
               ),
               const SizedBox(width: 10),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xff8a2b12)),
                 onPressed: () { Navigator.pop(ctx); _deleteServerContact(c); },
                 icon: const Icon(Icons.person_remove_outlined),
                 label: const Text('Delete'),
@@ -428,9 +428,9 @@ class _EnhancedDialerScreenState extends State<EnhancedDialerScreen> {
         final create = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Create Whatomate contact?'),
+            title: const Text('Create Codait One contact?'),
             content: Text(
-              'No exact Whatomate contact matches $raw. Create it before requesting call permission?',
+              'No exact Codait One contact matches $raw. Create it before requesting call permission?',
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

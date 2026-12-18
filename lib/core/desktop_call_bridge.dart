@@ -14,7 +14,7 @@ Future<void> initializeDesktopWindow() async {
     size: Size(1180, 780),
     minimumSize: Size(860, 620),
     center: true,
-    title: 'Nexus One',
+    title: 'Codait One',
     backgroundColor: Colors.white,
   );
   await windowManager.waitUntilReadyToShow(options, () async {
@@ -39,7 +39,7 @@ class DesktopCallBridge {
   Future<void> initialize() async {
     if (!Platform.isWindows || _initialized) return;
     await localNotifier.setup(
-      appName: 'Nexus One',
+      appName: 'Codait One',
       shortcutPolicy: ShortcutPolicy.requireCreate,
     );
     calls.addListener(_sync);
@@ -62,8 +62,8 @@ class DesktopCallBridge {
     _incomingId = id;
     _closeNotification();
     _notification = LocalNotification(
-      title: 'Incoming Nexus One call',
-      body: '${_caller(incoming)} is calling. Open Nexus One to answer or decline.',
+      title: 'Incoming Codait One call',
+      body: '${_caller(incoming)} is calling. Open Codait One to answer or decline.',
       actions: [
         LocalNotificationAction(text: 'Answer'),
         LocalNotificationAction(text: 'Decline'),

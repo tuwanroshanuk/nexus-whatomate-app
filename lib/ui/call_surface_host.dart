@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/calling.dart';
+import 'branding.dart';
 
 /// App-wide call surface that sits above the application's Navigator.
 ///
@@ -247,12 +248,7 @@ class _CallSurfaceHostState extends State<CallSurfaceHost>
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Theme(
-                data: ThemeData(
-                  useMaterial3: true,
-                  colorScheme: ColorScheme.fromSeed(
-                    seedColor: const Color(0xff0738f9),
-                  ),
-                ),
+                data: studioTheme(),
                 child: _IncomingCallScreen(
                   transfer: incoming,
                   busy: _incomingBusy,
@@ -269,12 +265,7 @@ class _CallSurfaceHostState extends State<CallSurfaceHost>
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Theme(
-                data: ThemeData(
-                  useMaterial3: true,
-                  colorScheme: ColorScheme.fromSeed(
-                    seedColor: const Color(0xff0738f9),
-                  ),
-                ),
+                data: studioTheme(),
                 child: _expanded
                     ? _ActiveCallScreen(
                         calls: widget.calls,
@@ -352,13 +343,13 @@ class _IncomingCallScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(32),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Text(
-                    'INCOMING NEXUS ONE CALL',
+                    'CODAIT ONE   /   INCOMING CALL',
                     style: TextStyle(
                       color: Colors.white70,
                       fontWeight: FontWeight.w700,
@@ -368,11 +359,11 @@ class _IncomingCallScreen extends StatelessWidget {
                   const SizedBox(height: 34),
                   CircleAvatar(
                     radius: 62,
-                    backgroundColor: const Color(0xffffd4fc),
+                    backgroundColor: const Color(0xffffe79b),
                     child: Text(
                       initial,
                       style: const TextStyle(
-                        color: Color(0xff111111),
+                        color: Color(0xff0b1239),
                         fontSize: 44,
                         fontWeight: FontWeight.w700,
                       ),
@@ -382,11 +373,9 @@ class _IncomingCallScreen extends StatelessWidget {
                   Text(
                     value,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: display(40, cream),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -409,14 +398,14 @@ class _IncomingCallScreen extends StatelessWidget {
                       _IncomingAction(
                         icon: Icons.call_end,
                         label: 'Decline',
-                        color: Colors.red,
+                        color: const Color(0xff8a2b12),
                         onPressed: busy ? null : onDecline,
                       ),
                       const SizedBox(width: 64),
                       _IncomingAction(
                         icon: Icons.call,
                         label: 'Answer',
-                        color: const Color(0xff20a35a),
+                        color: gold,
                         onPressed: busy ? null : onAnswer,
                       ),
                     ],
@@ -459,7 +448,7 @@ class _IncomingAction extends StatelessWidget {
             onPressed: onPressed,
             style: IconButton.styleFrom(
               backgroundColor: color,
-              foregroundColor: Colors.white,
+              foregroundColor: color == gold ? night : Colors.white,
               disabledBackgroundColor: color.withValues(alpha: .45),
               shape: const CircleBorder(),
             ),
@@ -525,7 +514,7 @@ class _ActiveCallScreen extends StatelessWidget {
     final answered = s.status == 'answered' || s.seconds > 0;
 
     return Material(
-      color: const Color(0xfff8f8ff),
+      color: const Color(0xfffff8eb),
       child: SafeArea(
         child: Stack(
           children: [
@@ -559,11 +548,11 @@ class _ActiveCallScreen extends StatelessWidget {
                     const Spacer(),
                     CircleAvatar(
                       radius: 58,
-                      backgroundColor: const Color(0xffffd4fc),
+                      backgroundColor: const Color(0xffffe79b),
                       child: Text(
                         initial,
                         style: const TextStyle(
-                          color: Color(0xff0c0c0c),
+                          color: Color(0xff0b1239),
                           fontWeight: FontWeight.w700,
                           fontSize: 42,
                         ),
@@ -576,7 +565,7 @@ class _ActiveCallScreen extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xff0c0c0c),
+                        color: Color(0xff0b1239),
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
                       ),
@@ -622,7 +611,7 @@ class _ActiveCallScreen extends StatelessWidget {
                       Text(
                         error!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.red),
+                        style: const TextStyle(color: const Color(0xff8a2b12)),
                       ),
                     ],
                     const Spacer(),
@@ -668,7 +657,7 @@ class _ActiveCallScreen extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           padding: EdgeInsets.zero,
                           shape: const CircleBorder(),
-                          backgroundColor: Colors.red,
+                          backgroundColor: const Color(0xff8a2b12),
                           foregroundColor: Colors.white,
                         ),
                         child: busy
@@ -818,7 +807,7 @@ class _MiniCallBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Material(
-            color: const Color(0xff0c0c0c),
+            color: const Color(0xff0b1239),
             child: InkWell(
               onTap: onExpand,
               child: Padding(
@@ -854,7 +843,7 @@ class _MiniCallBar extends StatelessWidget {
                     IconButton(
                       onPressed: onHangup,
                       style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
+                        backgroundColor: const Color(0xff8a2b12),
                         foregroundColor: Colors.white,
                       ),
                       icon: const Icon(Icons.call_end),
@@ -897,10 +886,10 @@ class _CallControl extends StatelessWidget {
               style: IconButton.styleFrom(
                 backgroundColor: selected
                     ? const Color(0xff0738f9)
-                    : const Color(0xffffd4fc),
+                    : const Color(0xffffe79b),
                 foregroundColor: selected
                     ? Colors.white
-                    : const Color(0xff0c0c0c),
+                    : const Color(0xff0b1239),
               ),
               icon: Icon(icon, size: 27),
             ),

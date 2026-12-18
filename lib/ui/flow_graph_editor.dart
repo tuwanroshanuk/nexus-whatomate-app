@@ -79,10 +79,10 @@ class _FlowGraphEditorState extends State<FlowGraphEditor> {
     color: const Color(0xfff4f6ff),
     child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        const Icon(Icons.account_tree_outlined, color: nexusBlue), const SizedBox(width: 8),
+        const Icon(Icons.account_tree_outlined, color: cobalt), const SizedBox(width: 8),
         Expanded(child: Text('Visual Flow Builder', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
         PopupMenuButton<String>(
-          tooltip: 'Add step', icon: const Icon(Icons.add_circle, color: nexusBlue), onSelected: add,
+          tooltip: 'Add step', icon: const Icon(Icons.add_circle, color: cobalt), onSelected: add,
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'start', child: Text('Start')),
             PopupMenuItem(value: 'message', child: Text('Send message')),
@@ -104,13 +104,13 @@ class _FlowGraphEditorState extends State<FlowGraphEditor> {
         itemBuilder: (context, i) { final node = nodes[i]; final data = node['data'] is Map ? node['data'] as Map : const {}; return Column(key: ValueKey(node['id'] ?? i), children: [
           ListTile(
             tileColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            leading: CircleAvatar(backgroundColor: i == 0 ? nexusBlue : nexusPink, foregroundColor: i == 0 ? Colors.white : Colors.black, child: Icon(_icon(node['type']?.toString()))),
+            leading: CircleAvatar(backgroundColor: i == 0 ? cobalt : violet, foregroundColor: i == 0 ? Colors.white : Colors.black, child: Icon(_icon(node['type']?.toString()))),
             title: Text((data['label'] ?? data['title'] ?? _label(node['type']?.toString() ?? 'step')).toString()),
             subtitle: Text(_label(node['type']?.toString() ?? 'step')),
             onTap: () => edit(i),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.drag_handle), IconButton(onPressed: () => remove(i), icon: const Icon(Icons.delete_outline))]),
           ),
-          if (i < nodes.length - 1) const SizedBox(height: 26, child: Icon(Icons.arrow_downward, size: 18, color: nexusBlue)),
+          if (i < nodes.length - 1) const SizedBox(height: 26, child: Icon(Icons.arrow_downward, size: 18, color: cobalt)),
         ]); },
       ),
     ])),

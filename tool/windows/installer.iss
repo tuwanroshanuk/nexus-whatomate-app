@@ -13,11 +13,11 @@
 
 [Setup]
 AppId={{6FBBF30B-03E2-4B56-A3A0-7D6FB31FB44A}
-AppName=Nexus One
+AppName=Codait One
 AppVersion={#AppVersion}
-AppPublisher=Nexus Cloud
-DefaultDirName={autopf}\Nexus One
-DefaultGroupName=Nexus One
+AppPublisher=Codait Digital
+DefaultDirName={autopf}\Codait One
+DefaultGroupName=Codait One
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=Nexus-One-Windows-Setup-{#AppVersion}
@@ -37,17 +37,17 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
-Name: "startup"; Description: "Start Nexus One when I sign in (recommended for receiving calls)"; GroupDescription: "Calling:"; Flags: checkedonce
+Name: "startup"; Description: "Start Codait One when I sign in (recommended for receiving calls)"; GroupDescription: "Calling:"; Flags: checkedonce
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RedistPath}"; DestDir: "{tmp}"; DestName: "vc_redist.x64.exe"; Flags: ignoreversion deleteafterinstall
 
 [Icons]
-Name: "{autoprograms}\Nexus One"; Filename: "{app}\whatomate_app.exe"
-Name: "{autodesktop}\Nexus One"; Filename: "{app}\whatomate_app.exe"; Tasks: desktopicon
-Name: "{userstartup}\Nexus One"; Filename: "{app}\whatomate_app.exe"; Tasks: startup
+Name: "{autoprograms}\Codait One"; Filename: "{app}\whatomate_app.exe"
+Name: "{autodesktop}\Codait One"; Filename: "{app}\whatomate_app.exe"; Tasks: desktopicon
+Name: "{userstartup}\Codait One"; Filename: "{app}\whatomate_app.exe"; Tasks: startup
 
 [Run]
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft Visual C++ runtime..."; Flags: waituntilterminated
-Filename: "{app}\whatomate_app.exe"; Description: "Launch Nexus One"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\whatomate_app.exe"; Description: "Launch Codait One"; Flags: nowait postinstall skipifsilent

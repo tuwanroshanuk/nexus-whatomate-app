@@ -49,13 +49,13 @@ object TelecomCallBridge {
             json.optString("contact_name"),
             json.optString("caller_name"),
             json.optString("caller_phone"),
-        ).firstOrNull { it.isNotBlank() } ?: "Incoming Whatomate call"
+        ).firstOrNull { it.isNotBlank() } ?: "Incoming Codait One call"
         val address = json.optString("caller_phone").ifBlank { caller }
         report(context, caller, address, rawPayload, true)
     }
 
     fun reportOutgoing(context: Context, caller: String, address: String) {
-        report(context, caller.ifBlank { address.ifBlank { "Whatomate call" } }, address, "{}", false)
+        report(context, caller.ifBlank { address.ifBlank { "Codait One call" } }, address, "{}", false)
     }
 
     private fun report(context: Context, caller: String, address: String, rawPayload: String, isIncoming: Boolean) {

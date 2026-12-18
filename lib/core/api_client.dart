@@ -97,7 +97,7 @@ class WhatomateApi {
       handler.reject(DioException(
         requestOptions: options,
         type: DioExceptionType.unknown,
-        error: ApiException('Configure a Whatomate server first'),
+        error: ApiException('Configure a Codait One server first'),
       ));
       return;
     }

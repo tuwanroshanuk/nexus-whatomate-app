@@ -8,7 +8,6 @@ import 'core/desktop_call_bridge.dart';
 import 'core/push_bridge.dart';
 import 'core/realtime.dart';
 import 'core/session.dart';
-import 'ui/call_surface_host.dart';
 import 'ui/root.dart';
 
 Future<void> main() async {
@@ -25,34 +24,29 @@ Future<void> main() async {
   final coordinator = NativeCallCoordinator(api, session, calls, push);
   await coordinator.start();
 
-  Future<void> activateAuthenticatedRuntime() async {
-    if (!session.authenticated) return;
-    await realtime.connect();
-    await push.initialize();
-    // Android 13+ requires POST_NOTIFICATIONS at runtime. This must run after
-    // a fresh login too, not only when the process starts with a restored
-    // session, otherwise FCM can arrive while the call UI remains invisible.
-    await push.requestNotificationPermission();
+  String? activeAccount;
+  Future<void> runtime = Future.value();
+  void updateRuntime() {
+    final account = session.authenticated
+        ? '${session.organizationId}/${session.userId}'
+        : null;
+    if (account == activeAccount) return;
+    final previous = activeAccount;
+    activeAccount = account;
+    runtime = runtime.then((_) async {
+      if (previous != null) {
+        await push.unregister();
+        await realtime.disconnect();
+      }
+      if (account == null || account != activeAccount) return;
+      // Do not block the first frame or a cold-start Answer on network I/O.
+      unawaited(realtime.connect());
+      unawaited(push.requestNotificationPermission());
+      await push.initialize();
+    });
   }
 
-  Future<void> deactivateAuthenticatedRuntime() async {
-    // Keep the already-authenticated socket alive until the server has had a
-    // chance to remove this installation's FCM token. This prevents a signed-
-    // out phone from remaining eligible in IVR/team call rotation.
-    await push.unregister();
-    await realtime.disconnect();
-  }
-
-  if (session.authenticated) {
-    await activateAuthenticatedRuntime();
-  }
-  session.addListener(() {
-    if (session.authenticated) {
-      unawaited(activateAuthenticatedRuntime());
-    } else {
-      unawaited(deactivateAuthenticatedRuntime());
-    }
-  });
+  session.addListener(updateRuntime);
 
   // Mirror the WebRTC call into Android's persistent notification and Telecom
   // lifecycle. Telecom is used for OS-level call coordination/audio routing;
@@ -82,7 +76,7 @@ Future<void> main() async {
         ? state.contactName.trim()
         : (state.phone.trim().isNotEmpty
               ? state.phone.trim()
-              : 'Whatomate call');
+              : 'Codait One call');
     final status = state.status.replaceAll('_', ' ');
     final signature = '$caller|$status';
     if (signature != nativeCallSignature) {
@@ -124,18 +118,15 @@ Future<void> main() async {
   syncNativeCallSurfaces();
 
   runApp(
-    CallSurfaceHost(
+    WhatomateRoot(
       api: api,
+      session: session,
+      realtime: realtime,
       calls: calls,
-      child: WhatomateRoot(
-        api: api,
-        session: session,
-        realtime: realtime,
-        calls: calls,
-        push: push,
-      ),
+      push: push,
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback((_) => updateRuntime());
 }
 
 class NativeCallCoordinator {
@@ -171,8 +162,12 @@ class NativeCallCoordinator {
         return;
       }
 
+      if (action.action != 'answer' && action.action != 'decline') return;
       final transfer = await _resolveTransfer(action.payload);
-      if (transfer == null) return;
+      if (transfer == null) {
+        if (!calls.state.active) await push.telecomEndCall();
+        return;
+      }
       final transferId = transfer['id']?.toString();
       if (transferId == null || transferId.isEmpty) return;
 
@@ -185,6 +180,7 @@ class NativeCallCoordinator {
         await calls.declineTransfer(transfer);
       }
     } catch (_) {
+      if (!calls.state.active) await push.telecomEndCall();
       // A stale native notification may race with another web/mobile surface
       // accepting the call. The server owns the authoritative transfer state,
       // so this device never retries a failed claim blindly.
@@ -199,35 +195,14 @@ class NativeCallCoordinator {
   Future<Map<String, dynamic>?> _resolveTransfer(
     Map<String, dynamic> payload,
   ) async {
-    final transferId =
-        payload['id']?.toString() ?? payload['transfer_id']?.toString();
-    if (transferId != null && transferId.isNotEmpty) {
-      try {
-        final data = api.unwrap(await api.get('/call-transfers/$transferId'));
-        if (data is Map) return Map<String, dynamic>.from(data);
-      } catch (_) {}
-    }
-
-    final callLogId = payload['call_log_id']?.toString();
-    final data = api.unwrap(
-      await api.get(
-        '/call-transfers',
-        query: {'status': 'waiting', 'page': 1, 'limit': 50},
-      ),
-    );
-    final raw = data is Map ? data['call_transfers'] : data;
-    if (raw is! List) return null;
-    final transfers = raw.whereType<Map>().map(
-      (e) => Map<String, dynamic>.from(e),
-    );
-    if (callLogId != null && callLogId.isNotEmpty) {
-      for (final transfer in transfers) {
-        if (transfer['call_log_id']?.toString() == callLogId) return transfer;
-      }
-    }
-    for (final transfer in transfers) {
-      return transfer;
-    }
-    return null;
+    final id = (payload['id'] ?? payload['transfer_id'])?.toString();
+    if (id == null || !RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id)) return null;
+    // A stale action must never answer or decline another waiting caller.
+    final data = api.unwrap(await api.get('/call-transfers/$id'));
+    if (data is! Map || data['id'] != id || data['status'] != 'waiting')
+      return null;
+    if (data['agent_id'] != null && data['agent_id'] != session.userId)
+      return null;
+    return Map<String, dynamic>.from(data);
   }
 }

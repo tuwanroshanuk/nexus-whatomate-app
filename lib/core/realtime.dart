@@ -38,11 +38,21 @@ class RealtimeService extends ChangeNotifier {
     'uk.nexuscloud.whatomate/push',
   );
 
-  Future<void> connect() async {
+  Future<void>? _connecting;
+  bool? serverPushEnabled;
+  bool pushRegistered = false;
+
+  Future<void> connect() {
+    if (connected) return Future.value();
+    return _connecting ??= _connect().whenComplete(() => _connecting = null);
+  }
+
+  Future<void> _connect() async {
     if (!session.authenticated || connected || _channel != null) return;
     _closing = false;
     try {
       final token = await session.websocketToken();
+      if (_closing || !session.authenticated) return;
       if (token == null || token.isEmpty)
         throw StateError('No WebSocket token');
       final root = Uri.parse(api.serverRoot);
@@ -53,16 +63,18 @@ class RealtimeService extends ChangeNotifier {
         query: null,
       );
 
-      // Native Dart clients do not have browser-origin semantics. Explicitly
-      // send the Whatomate server origin so production WebSocket allowlists
-      // accept Android/Windows clients, while the short-lived ws-token remains
-      // the authoritative authentication mechanism.
+      // Native sockets authenticate with a short-lived token. Android
+      // doesn't have a browser Origin and the server accepts its absence.
       final channel = IOWebSocketChannel.connect(
         uri,
-        headers: {'Origin': root.origin},
+        connectTimeout: const Duration(seconds: 10),
       );
       _channel = channel;
       await channel.ready;
+      if (_closing || _channel != channel) {
+        await channel.sink.close();
+        return;
+      }
       channel.sink.add(
         jsonEncode({
           'type': 'auth',
@@ -81,7 +93,8 @@ class RealtimeService extends ChangeNotifier {
       notifyListeners();
       if (currentContactId != null) setCurrentContact(currentContactId);
       final registration = _pendingPushRegistration;
-      if (registration != null) _sendPushRegistration(registration);
+      if (registration != null && _pushRegistrationAck == null)
+        _sendPushRegistration(registration);
     } catch (_) {
       _channel = null;
       connected = false;
@@ -100,7 +113,10 @@ class RealtimeService extends ChangeNotifier {
           ? Map<String, dynamic>.from(rawPayload)
           : <String, dynamic>{'value': rawPayload};
       if (type == 'pong') return;
-      if (type == 'push_registered' && payload['registered'] == true) {
+      if (type == 'push_registered' && _pendingPushRegistration != null) {
+        pushRegistered = payload['registered'] == true;
+        serverPushEnabled = payload['fcm_enabled'] as bool?;
+        notifyListeners();
         final ack = _pushRegistrationAck;
         if (ack != null && !ack.isCompleted) ack.complete();
       }
@@ -132,7 +148,7 @@ class RealtimeService extends ChangeNotifier {
     String token, {
     String platform = 'android',
     String deviceName = 'Android',
-    String appVersion = '0.2.0',
+    String appVersion = '0.3.0',
   }) async {
     _pendingPushRegistration = {
       'token': token,
@@ -140,20 +156,42 @@ class RealtimeService extends ChangeNotifier {
       'device_name': deviceName,
       'app_version': appVersion,
     };
-    if (!connected) await connect();
-    if (!connected || _channel == null) {
-      throw StateError(
-        'Realtime connection unavailable; push registration cannot complete',
-      );
+    final active = _pushRegistrationAck;
+    if (active != null) {
+      await active.future.timeout(const Duration(seconds: 8));
+      return;
     }
-
+    pushRegistered = false;
     final ack = Completer<void>();
     _pushRegistrationAck = ack;
-    _sendPushRegistration(_pendingPushRegistration!);
     try {
+      if (!connected) await connect();
+      final pending = _pendingPushRegistration;
+      if (!connected || pending == null || !session.authenticated) {
+        throw StateError('Connect to the workspace and try again.');
+      }
+      _sendPushRegistration(pending);
       await ack.future.timeout(const Duration(seconds: 8));
+      if (!pushRegistered)
+        throw StateError('The server could not register this device.');
     } finally {
       if (identical(_pushRegistrationAck, ack)) _pushRegistrationAck = null;
+    }
+  }
+
+  Future<String> testPush() async {
+    if (!connected || !pushRegistered)
+      return 'Reconnect and register this phone first.';
+    final response = events.firstWhere(
+      (event) => event.type == 'push_test_result',
+    );
+    _channel?.sink.add(jsonEncode({'type': 'test_push', 'payload': {}}));
+    try {
+      final event = await response.timeout(const Duration(seconds: 15));
+      return event.payload['message']?.toString() ??
+          'No response from the server.';
+    } on TimeoutException {
+      return 'No response. Check that the latest server is deployed.';
     }
   }
 
@@ -172,6 +210,8 @@ class RealtimeService extends ChangeNotifier {
         }),
       );
     }
+    pushRegistered = false;
+    serverPushEnabled = null;
     if (_pendingPushRegistration?['token'] == token)
       _pendingPushRegistration = null;
   }
@@ -212,6 +252,9 @@ class RealtimeService extends ChangeNotifier {
 
   Future<void> disconnect() async {
     _closing = true;
+    _pendingPushRegistration = null;
+    pushRegistered = false;
+    serverPushEnabled = null;
     _retry?.cancel();
     _ping?.cancel();
     await _subscription?.cancel();

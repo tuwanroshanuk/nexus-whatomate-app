@@ -32,7 +32,8 @@ class CallState {
   final bool onHold;
   final int seconds;
 
-  bool get active => status != 'idle' && status != 'ended' && status != 'failed';
+  bool get active =>
+      status != 'idle' && status != 'ended' && status != 'failed';
 
   CallState copyWith({
     String? callLogId,
@@ -45,19 +46,18 @@ class CallState {
     bool? muted,
     bool? onHold,
     int? seconds,
-  }) =>
-      CallState(
-        callLogId: callLogId ?? this.callLogId,
-        transferId: transferId ?? this.transferId,
-        contactId: contactId ?? this.contactId,
-        contactName: contactName ?? this.contactName,
-        phone: phone ?? this.phone,
-        direction: direction ?? this.direction,
-        status: status ?? this.status,
-        muted: muted ?? this.muted,
-        onHold: onHold ?? this.onHold,
-        seconds: seconds ?? this.seconds,
-      );
+  }) => CallState(
+    callLogId: callLogId ?? this.callLogId,
+    transferId: transferId ?? this.transferId,
+    contactId: contactId ?? this.contactId,
+    contactName: contactName ?? this.contactName,
+    phone: phone ?? this.phone,
+    direction: direction ?? this.direction,
+    status: status ?? this.status,
+    muted: muted ?? this.muted,
+    onHold: onHold ?? this.onHold,
+    seconds: seconds ?? this.seconds,
+  );
 }
 
 class CallingService extends ChangeNotifier {
@@ -65,7 +65,9 @@ class CallingService extends ChangeNotifier {
     _ws = realtime.events.listen(_onEvent);
   }
 
-  static const _nativePushChannel = MethodChannel('uk.nexuscloud.whatomate/push');
+  static const _nativePushChannel = MethodChannel(
+    'uk.nexuscloud.whatomate/push',
+  );
 
   final WhatomateApi api;
   final RealtimeService realtime;
@@ -75,6 +77,7 @@ class CallingService extends ChangeNotifier {
   MediaStream? _localStream;
   RTCPeerConnection? _peer;
   Timer? _duration;
+  Timer? _ringTimeout;
   Map<String, dynamic>? incomingOffer;
   bool _acceptingTransfer = false;
 
@@ -85,16 +88,21 @@ class CallingService extends ChangeNotifier {
     if (raw is! List) return [];
     return raw
         .whereType<Map>()
-        .map((entry) => {
-              'urls': entry['urls'],
-              if (entry['username'] != null) 'username': entry['username'],
-              if (entry['credential'] != null) 'credential': entry['credential'],
-            })
+        .map(
+          (entry) => {
+            'urls': entry['urls'],
+            if (entry['username'] != null) 'username': entry['username'],
+            if (entry['credential'] != null) 'credential': entry['credential'],
+          },
+        )
         .toList();
   }
 
   Future<RTCPeerConnection> _newPeer() async {
-    _localStream = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': false});
+    _localStream = await navigator.mediaDevices.getUserMedia({
+      'audio': true,
+      'video': false,
+    });
     final peer = await createPeerConnection({
       'iceServers': await _iceServers(),
       'sdpSemantics': 'unified-plan',
@@ -117,16 +125,20 @@ class CallingService extends ChangeNotifier {
     await peer.setLocalDescription(offer);
     await _waitForIce(peer);
     final local = await peer.getLocalDescription();
-    if (local?.sdp == null) throw ApiException('Unable to create audio session');
+    if (local?.sdp == null)
+      throw ApiException('Unable to create audio session');
     return local!.sdp!;
   }
 
   Future<void> _waitForIce(RTCPeerConnection peer) async {
-    if (peer.iceGatheringState == RTCIceGatheringState.RTCIceGatheringStateComplete) return;
+    if (peer.iceGatheringState ==
+        RTCIceGatheringState.RTCIceGatheringStateComplete)
+      return;
     final completer = Completer<void>();
     Timer? timeout;
     peer.onIceGatheringState = (value) {
-      if (value == RTCIceGatheringState.RTCIceGatheringStateComplete && !completer.isCompleted) {
+      if (value == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          !completer.isCompleted) {
         timeout?.cancel();
         completer.complete();
       }
@@ -144,22 +156,34 @@ class CallingService extends ChangeNotifier {
     String phone = '',
   }) async {
     if (state.active) throw ApiException('Another call is already active');
-    state = CallState(contactId: contactId, contactName: contactName, phone: phone, status: 'initiating');
+    state = CallState(
+      contactId: contactId,
+      contactName: contactName,
+      phone: phone,
+      status: 'initiating',
+    );
     notifyListeners();
     try {
       final peer = await _newPeer();
       final offer = await _createOffer(peer);
-      final response = await api.post('/calls/outgoing', data: {
-        'contact_id': contactId,
-        'whatsapp_account': whatsappAccount,
-        'sdp_offer': offer,
-      });
+      final response = await api.post(
+        '/calls/outgoing',
+        data: {
+          'contact_id': contactId,
+          'whatsapp_account': whatsappAccount,
+          'sdp_offer': offer,
+        },
+      );
       final data = api.unwrap(response);
       if (data is! Map) throw ApiException('Invalid call response');
       final answer = data['sdp_answer']?.toString();
-      if (answer == null || answer.isEmpty) throw ApiException('Call answer was missing');
+      if (answer == null || answer.isEmpty)
+        throw ApiException('Call answer was missing');
       await peer.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
-      state = state.copyWith(callLogId: data['call_log_id']?.toString(), status: 'ringing');
+      state = state.copyWith(
+        callLogId: data['call_log_id']?.toString(),
+        status: 'ringing',
+      );
       _startTimer();
       notifyListeners();
     } catch (_) {
@@ -168,7 +192,10 @@ class CallingService extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> callPermission(String contactId, String account) async {
+  Future<Map<String, dynamic>> callPermission(
+    String contactId,
+    String account,
+  ) async {
     final response = await api.get(
       '/calls/permission/$contactId',
       query: {'whatsapp_account': account},
@@ -177,18 +204,27 @@ class CallingService extends ChangeNotifier {
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
 
-  Future<void> requestPermission(String contactId, String account, {String method = 'interactive'}) async {
-    await api.post('/calls/request-permission', data: {
-      'contact_id': contactId,
-      'whatsapp_account': account,
-      'method': method,
-    });
+  Future<void> requestPermission(
+    String contactId,
+    String account, {
+    String method = 'interactive',
+  }) async {
+    await api.post(
+      '/calls/request-permission',
+      data: {
+        'contact_id': contactId,
+        'whatsapp_account': account,
+        'method': method,
+      },
+    );
   }
 
   Future<void> acceptTransfer(Map<String, dynamic> transfer) async {
-    if (_acceptingTransfer) throw ApiException('Call answer is already in progress');
+    if (_acceptingTransfer)
+      throw ApiException('Call answer is already in progress');
     if (state.active) throw ApiException('Another call is already active');
-    final id = transfer['id']?.toString() ?? transfer['transfer_id']?.toString();
+    final id =
+        transfer['id']?.toString() ?? transfer['transfer_id']?.toString();
     if (id == null || id.isEmpty) throw ApiException('Transfer ID is missing');
 
     _acceptingTransfer = true;
@@ -196,26 +232,32 @@ class CallingService extends ChangeNotifier {
       transferId: id,
       callLogId: transfer['call_log_id']?.toString(),
       contactId: transfer['contact_id']?.toString(),
-      contactName: (transfer['contact']?['profile_name'] ??
-              transfer['contact_name'] ??
-              transfer['caller_name'] ??
-              transfer['caller_phone'] ??
-              'Incoming call')
-          .toString(),
+      contactName:
+          (transfer['contact']?['profile_name'] ??
+                  transfer['contact_name'] ??
+                  transfer['caller_name'] ??
+                  transfer['caller_phone'] ??
+                  'Incoming call')
+              .toString(),
       phone: (transfer['caller_phone'] ?? '').toString(),
       direction: 'incoming',
       status: 'connecting',
     );
-    unawaited(_cancelNativeIncoming());
+    _ringTimeout?.cancel();
+    unawaited(_cancelNativeIncoming(id: id, answered: true));
     notifyListeners();
 
     try {
       final peer = await _newPeer();
       final offer = await _createOffer(peer);
-      final response = await api.post('/call-transfers/$id/connect', data: {'sdp_offer': offer});
+      final response = await api.post(
+        '/call-transfers/$id/connect',
+        data: {'sdp_offer': offer},
+      );
       final data = api.unwrap(response);
       final answer = data is Map ? data['sdp_answer']?.toString() : null;
-      if (answer == null || answer.isEmpty) throw ApiException('Transfer answer was missing');
+      if (answer == null || answer.isEmpty)
+        throw ApiException('Transfer answer was missing');
       await peer.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
 
       if (_matchesTransfer(incomingOffer, id)) incomingOffer = null;
@@ -241,7 +283,8 @@ class CallingService extends ChangeNotifier {
   }
 
   Future<void> declineTransfer(Map<String, dynamic> transfer) async {
-    final id = transfer['id']?.toString() ?? transfer['transfer_id']?.toString();
+    final id =
+        transfer['id']?.toString() ?? transfer['transfer_id']?.toString();
     if (id == null || id.isEmpty) throw ApiException('Transfer ID is missing');
     try {
       await api.post('/call-transfers/$id/decline', data: {});
@@ -262,7 +305,8 @@ class CallingService extends ChangeNotifier {
   }
 
   Future<void> setSpeaker(bool enabled) async {
-    final desktop = !kIsWeb &&
+    final desktop =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
@@ -272,7 +316,9 @@ class CallingService extends ChangeNotifier {
       // output through the desktop-supported API when Speaker is enabled.
       if (!enabled) return;
       final devices = await navigator.mediaDevices.enumerateDevices();
-      final outputs = devices.where((device) => device.kind == 'audiooutput').toList();
+      final outputs = devices
+          .where((device) => device.kind == 'audiooutput')
+          .toList();
       if (outputs.isEmpty) return;
       var preferred = outputs.first;
       for (final output in outputs) {
@@ -306,11 +352,14 @@ class CallingService extends ChangeNotifier {
   Future<void> transfer(String teamId, {String? agentId}) async {
     final id = state.callLogId;
     if (id == null) throw ApiException('No active call');
-    await api.post('/call-transfers/initiate', data: {
-      'call_log_id': id,
-      'team_id': teamId,
-      if (agentId != null) 'agent_id': agentId,
-    });
+    await api.post(
+      '/call-transfers/initiate',
+      data: {
+        'call_log_id': id,
+        'team_id': teamId,
+        if (agentId != null) 'agent_id': agentId,
+      },
+    );
     await _cleanup(status: 'ended');
   }
 
@@ -330,7 +379,14 @@ class CallingService extends ChangeNotifier {
     switch (event.type) {
       case 'call_incoming':
       case 'call_transfer_waiting':
-        if (!state.active) {
+        // A pre-IVR ringing event has no claimable transfer yet.
+        final offerId = _transferId(event.payload);
+        if (!state.active && offerId != null && offerId.isNotEmpty) {
+          _ringTimeout?.cancel();
+          _ringTimeout = Timer(
+            const Duration(seconds: 45),
+            () => dismissIncoming(transferId: offerId),
+          );
           incomingOffer = event.payload;
           unawaited(_showNativeIncoming(event.payload));
           notifyListeners();
@@ -349,7 +405,8 @@ class CallingService extends ChangeNotifier {
 
       case 'call_transfer_connected':
         final eventId = _transferId(event.payload);
-        if (incomingOffer != null && (eventId == null || _matchesTransfer(incomingOffer, eventId))) {
+        if (incomingOffer != null &&
+            (eventId == null || _matchesTransfer(incomingOffer, eventId))) {
           incomingOffer = null;
           unawaited(_cancelNativeIncoming());
           notifyListeners();
@@ -360,11 +417,14 @@ class CallingService extends ChangeNotifier {
       case 'call_transfer_abandoned':
       case 'call_transfer_no_answer':
         final eventId = _transferId(event.payload);
-        if (incomingOffer != null && (eventId == null || _matchesTransfer(incomingOffer, eventId))) {
+        if (incomingOffer != null &&
+            (eventId == null || _matchesTransfer(incomingOffer, eventId))) {
           incomingOffer = null;
           unawaited(_cancelNativeIncoming());
         }
-        if (state.active && state.transferId != null && (eventId == null || state.transferId == eventId)) {
+        if (state.active &&
+            state.transferId != null &&
+            (eventId == null || state.transferId == eventId)) {
           unawaited(_cleanup(status: 'ended'));
         } else {
           notifyListeners();
@@ -392,6 +452,20 @@ class CallingService extends ChangeNotifier {
 
       case 'outgoing_call_ended':
       case 'call_ended':
+        final log = event.payload['call_log_id'];
+        final remote = event.payload['call_id'];
+        final matchesIncoming =
+            incomingOffer != null &&
+            ((log != null && incomingOffer?['call_log_id'] == log) ||
+                (remote != null &&
+                    incomingOffer?['whatsapp_call_id'] == remote));
+        final matchesActive =
+            state.active &&
+            (log != null
+                ? state.callLogId == log
+                : state.contactId != null &&
+                      event.payload['contact_id'] == state.contactId);
+        if (!matchesIncoming && !matchesActive) break;
         incomingOffer = null;
         unawaited(_cancelNativeIncoming());
         if (state.active) {
@@ -405,16 +479,25 @@ class CallingService extends ChangeNotifier {
 
   Future<void> _showNativeIncoming(Map<String, dynamic> payload) async {
     try {
-      await _nativePushChannel.invokeMethod<void>('showIncomingCall', {'payload': payload});
+      await _nativePushChannel.invokeMethod<void>('showIncomingCall', {
+        'payload': payload,
+      });
     } catch (_) {
       // Native call UI is Android-only. Windows and unit tests deliberately
       // continue using the Flutter call state without failing the event path.
     }
   }
 
-  Future<void> _cancelNativeIncoming() async {
+  Future<void> _cancelNativeIncoming({
+    String? id,
+    bool answered = false,
+  }) async {
+    _ringTimeout?.cancel();
     try {
-      await _nativePushChannel.invokeMethod<void>('cancelIncomingCall');
+      await _nativePushChannel.invokeMethod<void>('cancelIncomingCall', {
+        'id': id,
+        'answered': answered,
+      });
     } catch (_) {}
   }
 
@@ -423,7 +506,8 @@ class CallingService extends ChangeNotifier {
     return payload['id']?.toString() ?? payload['transfer_id']?.toString();
   }
 
-  bool _matchesTransfer(Map<String, dynamic>? payload, String transferId) => _transferId(payload) == transferId;
+  bool _matchesTransfer(Map<String, dynamic>? payload, String transferId) =>
+      _transferId(payload) == transferId;
 
   void _startTimer() {
     _duration?.cancel();
@@ -451,6 +535,7 @@ class CallingService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _ringTimeout?.cancel();
     _ws.cancel();
     unawaited(_cleanup(status: 'ended'));
     super.dispose();

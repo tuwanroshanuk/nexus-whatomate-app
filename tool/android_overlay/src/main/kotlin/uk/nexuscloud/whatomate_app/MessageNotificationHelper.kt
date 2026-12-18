@@ -10,24 +10,34 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 
 object MessageNotificationHelper {
-    private const val CHANNEL_ID = "whatomate_messages"
-    private const val CHANNEL_NAME = "Whatomate messages"
+    const val CHANNEL_ID = "whatomate_messages"
+    private const val CHANNEL_NAME = "Codait One messages"
     private const val GROUP_KEY = "whatomate_conversations"
     @Volatile private var activeContact: String? = null
     @Volatile private var appForeground = false
 
-    fun showMessage(context: Context, payload: String) {
+    @Synchronized
+    fun showMessage(context: Context, payload: String, test: Boolean = false) {
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         createChannel(context)
         val json = try { JSONObject(payload) } catch (_: Exception) { JSONObject() }
-        val contactId = json.optString("contact_id")
+        val contactId = if (test) "test" else json.optString("contact_id")
+        val id = json.optString("id")
+        if (id.isNotBlank()) {
+            // WebSocket and FCM may arrive in either order, including across a restart.
+            val prefs = context.getSharedPreferences("message_receipts", Context.MODE_PRIVATE)
+            val seen = prefs.getString("recent", "").orEmpty().split(',').takeLast(63)
+            if (id in seen) return
+            prefs.edit().putString("recent", (seen + id).joinToString(",")).apply()
+        }
         if (contactId.isBlank()) return
         if (appForeground && activeContact == contactId) {
             return
         }
 
-        val sender = json.optString("profile_name").ifBlank { "New message" }
+        val sender = if (test) "Codait One" else json.optString("profile_name").ifBlank { "New message" }
         val content = json.optJSONObject("content")?.optString("body").orEmpty()
-        val preview = content.ifBlank {
+        val preview = if (test) "Test received. This phone can receive push notifications." else content.ifBlank {
             when (json.optString("message_type")) {
                 "image" -> "Photo"
                 "video" -> "Video"
@@ -39,7 +49,8 @@ object MessageNotificationHelper {
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_CALL_ACTION, "open_message")
+            action = "uk.nexuscloud.whatomate_app.message.$contactId"
+            if (!test) putExtra(MainActivity.EXTRA_CALL_ACTION, "open_message")
             putExtra(MainActivity.EXTRA_CALL_PAYLOAD, payload)
         }
         val requestCode = contactId.hashCode() and 0x7fffffff
@@ -63,13 +74,13 @@ object MessageNotificationHelper {
             .setGroup(GROUP_KEY)
             .build()
 
-        context.getSystemService(NotificationManager::class.java)
-            .notify(requestCode, notification)
+        context.getSystemService(NotificationManager::class.java)!!
+            .notify("message", requestCode, notification)
     }
 
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(NotificationManager::class.java)
+        val manager = context.getSystemService(NotificationManager::class.java)!!
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
             NotificationChannel(
@@ -77,7 +88,7 @@ object MessageNotificationHelper {
                 CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Messages assigned to you in Whatomate"
+                description = "Messages assigned to you in Codait One"
                 enableVibration(true)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             },

@@ -1,6 +1,8 @@
 package uk.nexuscloud.whatomate_app
 
 import android.Manifest
+import java.lang.ref.WeakReference
+import androidx.core.app.NotificationManagerCompat
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +21,14 @@ import org.json.JSONObject
 
 class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
     companion object {
+        private var activity = WeakReference<MainActivity>(null)
+
+        fun tokenChanged() {
+            activity.get()?.let { owner -> owner.runOnUiThread {
+                owner.eventSink?.success(mapOf("action" to "token_changed"))
+            } }
+        }
+
         const val EXTRA_CALL_ACTION = "whatomate_call_action"
         const val EXTRA_CALL_PAYLOAD = "whatomate_call_payload"
         private const val METHOD_CHANNEL = "uk.nexuscloud.whatomate/push"
@@ -30,7 +40,10 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        activity = WeakReference(this)
         TelecomCallBridge.initialize(this)
+        CallNotificationHelper.createCallChannel(this)
+        MessageNotificationHelper.createChannel(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -43,6 +56,7 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
                             result.error("firebase_config", "Firebase configuration is incomplete", null)
                             return@setMethodCallHandler
                         }
+                        FirebaseBootstrap.setSignedIn(this, true)
                         val app = FirebaseBootstrap.configure(this, projectId, applicationId, apiKey, senderId)
                         if (app == null) {
                             result.error("firebase_init", "Firebase could not be initialized", null)
@@ -58,15 +72,45 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
                             result.success(mapOf("configured" to true, "token" to token))
                         }
                     }
+                    "notificationStatus" -> result.success(notificationStatus())
+                    "notificationSettings" -> {
+                        val section = call.argument<String>("section")
+                        val channel = when(section) {
+                            "calls" -> CallNotificationHelper.CALL_CHANNEL_ID
+                            "messages" -> MessageNotificationHelper.CHANNEL_ID
+                            else -> null
+                        }
+                        val settings = if (Build.VERSION.SDK_INT >= 26 && channel != null) {
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+                        } else {
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                        }
+                        startActivity(settings)
+                        result.success(null)
+                    }
+                    "clearPushSession" -> {
+                        FirebaseBootstrap.setSignedIn(this, false)
+                        CallNotificationHelper.cancelIncomingCall(this)
+                        NotificationManagerCompat.from(this).cancelAll()
+                        MessageNotificationHelper.setActiveContact(null)
+                        result.success(null)
+                    }
+                    "showMessage" -> {
+                        val payload = call.argument<Map<String, Any?>>("payload") ?: emptyMap()
+                        MessageNotificationHelper.showMessage(this, JSONObject(payload).toString())
+                        result.success(null)
+                    }
                     "showIncomingCall" -> {
                         val payload = call.argument<Map<String, Any?>>("payload") ?: emptyMap()
                         val encoded = JSONObject(payload).toString()
-                        TelecomCallBridge.reportIncoming(this, encoded)
                         CallNotificationHelper.showIncomingCall(this, encoded)
                         result.success(null)
                     }
                     "cancelIncomingCall" -> {
-                        CallNotificationHelper.cancelIncomingCall(this)
+                        CallNotificationHelper.cancelIncomingCall(this, call.argument<String>("id"),
+                            call.argument<Boolean>("answered") == true)
                         result.success(null)
                     }
                     "showOngoingCall" -> {
@@ -119,7 +163,7 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
                         result.success(null)
                     }
                     "canUseFullScreenIntent" -> {
-                        val manager = getSystemService(NotificationManager::class.java)
+                        val manager = getSystemService(NotificationManager::class.java)!!
                         val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             manager.canUseFullScreenIntent()
                         } else true
@@ -142,7 +186,7 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeCallAction(intent)?.let { eventSink?.success(it) }
+        if (eventSink != null) consumeCallAction(intent)?.let { eventSink?.success(it) }
     }
 
     override fun onResume() {
@@ -170,6 +214,7 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
+        if (events != null) consumeCallAction(intent)?.let { events.success(it) }
     }
 
     override fun onCancel(arguments: Any?) {
@@ -199,6 +244,20 @@ class MainActivity : FlutterActivity(), EventChannel.StreamHandler {
         }
         is JSONArray -> List(value.length()) { index -> standardJsonValue(value.opt(index)) }
         else -> value
+    }
+
+    private fun notificationStatus(): Map<String, Boolean> {
+        val manager = getSystemService(NotificationManager::class.java)!!
+        val notifications = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val calls = if (Build.VERSION.SDK_INT >= 26) manager.getNotificationChannel(CallNotificationHelper.CALL_CHANNEL_ID) else null
+        val messages = if (Build.VERSION.SDK_INT >= 26) manager.getNotificationChannel(MessageNotificationHelper.CHANNEL_ID) else null
+        return mapOf(
+            "notifications" to notifications,
+            "calls" to (notifications && (calls == null || (calls.importance >= 4 && calls.sound != null))),
+            "messages" to (notifications && (messages == null || messages.importance >= 3)),
+            "fullScreen" to (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()),
+            "microphone" to (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        )
     }
 
     private fun requestNotificationPermission() {

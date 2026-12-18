@@ -12,6 +12,13 @@ object FirebaseBootstrap {
     private const val SENDER_ID = "sender_id"
     private const val TOKEN = "fcm_token"
 
+    fun setSignedIn(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("signed_in", enabled).apply()
+    }
+
+    fun signedIn(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getBoolean("signed_in", false)
+
     fun configure(
         context: Context,
         projectId: String,

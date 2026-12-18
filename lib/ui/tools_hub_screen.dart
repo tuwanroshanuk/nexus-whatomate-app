@@ -14,6 +14,7 @@ class ToolsHubScreen extends StatefulWidget {
     required this.session,
     required this.api,
     required this.openChats,
+    required this.openAlerts,
     required this.openContacts,
     required this.openDialer,
     required this.openCalls,
@@ -22,6 +23,7 @@ class ToolsHubScreen extends StatefulWidget {
   final DataRepository repo;
   final SessionController session;
   final WhatomateApi api;
+  final VoidCallback? openAlerts;
   final VoidCallback openChats;
   final VoidCallback openContacts;
   final VoidCallback openDialer;
@@ -316,254 +318,214 @@ class _ToolsHubScreenState extends State<ToolsHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tools = visible.where((tool) => tool.group == selectedGroup).toList();
+    final groupsShown = groups
+        .where((name) => visible.any((t) => t.group == name))
+        .toList();
+    final group = groupsShown.contains(selectedGroup)
+        ? selectedGroup
+        : groupsShown.firstOrNull;
+    final tools = visible.where((tool) => tool.group == group).toList();
+    final name = widget.session.displayName.trim().split(' ').first;
+    final available = widget.session.user?['is_available'] == true;
     return Scaffold(
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 14, 8),
-                child: Row(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+              children: [
+                Row(
                   children: [
-                    const NexusWordmark(compact: true),
-                    const Spacer(),
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(child: CodaitWordmark()),
+                      ),
+                    ),
+                    if (widget.openAlerts != null)
+                      IconButton(
+                        tooltip: 'Calls and notifications',
+                        onPressed: widget.openAlerts,
+                        icon: const Icon(Icons.notifications_none_rounded),
+                      ),
                     IconButton(
                       tooltip: 'Sign out',
                       onPressed: widget.session.logout,
-                      icon: const Icon(Icons.logout_rounded, size: 29),
+                      icon: const Icon(Icons.logout_rounded),
                     ),
                   ],
                 ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 32, 0, 0),
-                child: Text(
-                  'Quick Start',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                const SizedBox(height: 24),
+                Text(
+                  'Hello, $name.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: display(42),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        available
+                            ? 'Available for calls'
+                            : 'Unavailable for calls',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
+                    Switch(
+                      value: available,
+                      onChanged: (value) async {
+                        try {
+                          await widget.session.setAvailability(value);
+                        } catch (_) {
+                          if (context.mounted)
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Could not change availability. Try again.',
+                                ),
+                              ),
+                            );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (_, box) => GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: box.maxWidth > 720 ? 4 : 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: box.maxWidth > 720
+                        ? 1.36
+                        : box.maxWidth / 270,
+                    children: [
+                      _Shortcut(
+                        'Chats',
+                        Icons.chat_bubble_outline,
+                        cobalt,
+                        cream,
+                        widget.openChats,
+                      ),
+                      _Shortcut(
+                        'Calls',
+                        Icons.phone_in_talk_outlined,
+                        gold,
+                        night,
+                        widget.openCalls,
+                      ),
+                      _Shortcut(
+                        'Contacts',
+                        Icons.contacts_outlined,
+                        violet,
+                        plum,
+                        widget.openContacts,
+                      ),
+                      _Shortcut(
+                        'Dialler',
+                        Icons.dialpad,
+                        ice,
+                        night,
+                        widget.openDialer,
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 250,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _ActionCard(
-                      title: 'Chats',
-                      description: 'View conversations and reply in real time',
-                      action: 'View Chats',
-                      icon: Icons.chat_bubble_outline_rounded,
-                      color: nexusBlue,
-                      foreground: Colors.white,
-                      onTap: widget.openChats,
+                if (widget.openAlerts != null)
+                  ListTile(
+                    onTap: widget.openAlerts,
+                    leading: const Icon(Icons.notifications_none),
+                    title: const Text('Calls and notifications'),
+                    trailing: const Icon(Icons.chevron_right),
+                  ),
+                if (groupsShown.isNotEmpty) ...[
+                  const SizedBox(height: 30),
+                  Text('Workspace', style: display(32)),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: groupsShown.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (_, i) {
+                        final label = groupsShown[i];
+                        return ChoiceChip(
+                          label: Text(label),
+                          selected: label == group,
+                          onSelected: (_) =>
+                              setState(() => selectedGroup = label),
+                          selectedColor: cobalt,
+                          backgroundColor: Colors.white,
+                          checkmarkColor: Colors.white,
+                          labelStyle: TextStyle(
+                            color: label == group ? Colors.white : night,
+                          ),
+                        );
+                      },
                     ),
-                    _ActionCard(
-                      title: 'Contacts',
-                      description: 'Create and manage customer contacts',
-                      action: 'View Contacts',
-                      icon: Icons.contacts_outlined,
-                      color: nexusPink,
-                      foreground: Colors.black,
-                      onTap: widget.openContacts,
-                    ),
-                    _ActionCard(
-                      title: 'Dialer',
-                      description: 'Start a WhatsApp voice call',
-                      action: 'Open Dialer',
-                      icon: Icons.dialpad_rounded,
-                      color: const Color(0xffffdf75),
-                      foreground: Colors.black,
-                      onTap: widget.openDialer,
-                    ),
-                    _ActionCard(
-                      title: 'Calls',
-                      description: 'Incoming calls and complete call history',
-                      action: 'View Calls',
-                      icon: Icons.phone_in_talk_outlined,
-                      color: Colors.black,
-                      foreground: Colors.white,
-                      onTap: widget.openCalls,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 10),
-                child: Text(
-                  'Tools And More',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: groups.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 4),
-                  itemBuilder: (_, i) {
-                    final group = groups[i];
-                    final selected = group == selectedGroup;
-                    return TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.black,
-                        backgroundColor: selected
-                            ? const Color(0xffffdf75)
-                            : Colors.transparent,
+                  ),
+                  const SizedBox(height: 14),
+                  for (final tool in tools) ...[
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 6,
                       ),
-                      onPressed: () => setState(() => selectedGroup = group),
-                      child: Text(
-                        group,
-                        style: TextStyle(
-                          fontWeight: selected
-                              ? FontWeight.w800
-                              : FontWeight.w500,
-                        ),
+                      leading: Icon(tool.icon),
+                      title: Text(
+                        tool.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 210,
-                  childAspectRatio: 1.28,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                delegate: SliverChildBuilderDelegate((context, i) {
-                  final tool = tools[i];
-                  return Card(
-                    color: i.isEven
-                        ? const Color(0xfff5f5f5)
-                        : const Color(0xfffff7cf),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
+                      trailing: const Icon(Icons.arrow_forward, size: 20),
                       onTap: () => open(tool),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(tool.icon, color: Colors.black, size: 27),
-                            const Spacer(),
-                            Text(
-                              tool.title,
-                              maxLines: 2,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Open',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.black54,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
-                  );
-                }, childCount: tools.length),
-              ),
+                    const Divider(height: 1),
+                  ],
+                ],
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ActionCard extends StatelessWidget {
-  const _ActionCard({
-    required this.title,
-    required this.description,
-    required this.action,
-    required this.icon,
-    required this.color,
-    required this.foreground,
-    required this.onTap,
-  });
-  final String title, description, action;
+class _Shortcut extends StatelessWidget {
+  const _Shortcut(this.title, this.icon, this.background, this.ink, this.open);
+  final String title;
   final IconData icon;
-  final Color color, foreground;
-  final VoidCallback onTap;
-
+  final Color background, ink;
+  final VoidCallback open;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 14),
-    child: SizedBox(
-      width: 280,
-      child: Card(
-        margin: EdgeInsets.zero,
-        color: color,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Material(
+    color: background,
+    child: InkWell(
+      onTap: open,
+      child: Padding(
+        padding: const EdgeInsets.all(17),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(icon, color: foreground, size: 28),
-                    const Spacer(),
-                    Icon(Icons.arrow_outward_rounded, color: foreground),
-                  ],
-                ),
+                Icon(icon, color: ink, size: 25),
                 const Spacer(),
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  description,
-                  maxLines: 2,
-                  style: TextStyle(
-                    color: foreground.withValues(alpha: .82),
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  action,
-                  style: TextStyle(
-                    color: foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                Icon(Icons.arrow_outward, color: ink, size: 20),
               ],
             ),
-          ),
+            const Spacer(),
+            Flexible(
+              flex: 3,
+              child: FittedBox(child: Text(title, style: display(30, ink))),
+            ),
+          ],
         ),
       ),
     ),

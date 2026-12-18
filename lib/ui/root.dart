@@ -16,6 +16,8 @@ import 'enhanced_calls_screen.dart';
 import 'full_chat_screen.dart';
 import 'management_catalog.dart';
 import 'branding.dart';
+import 'call_surface_host.dart';
+import 'alerts_screen.dart';
 import 'tools_hub_screen.dart';
 
 class WhatomateRoot extends StatefulWidget {
@@ -39,29 +41,9 @@ class WhatomateRoot extends StatefulWidget {
 
 class _WhatomateRootState extends State<WhatomateRoot> {
   @override
-  void initState() {
-    super.initState();
-    widget.session.addListener(_sessionChanged);
-  }
-
-  Future<void> _sessionChanged() async {
-    if (widget.session.authenticated && !widget.realtime.connected) {
-      await widget.realtime.connect();
-    } else if (!widget.session.authenticated && widget.realtime.connected) {
-      await widget.realtime.disconnect();
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.session.removeListener(_sessionChanged);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nexus One',
+      title: 'Codait One',
       debugShowCheckedModeBanner: false,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
@@ -70,45 +52,14 @@ class _WhatomateRootState extends State<WhatomateRoot> {
           systemNavigationBarIconBrightness: Brightness.dark,
           systemNavigationBarContrastEnforced: false,
         ),
-        child: child ?? const SizedBox.shrink(),
+        child: CallSurfaceHost(
+          api: widget.api,
+          calls: widget.calls,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       themeMode: ThemeMode.light,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: nexusBlue,
-          surface: Colors.white,
-        ),
-        scaffoldBackgroundColor: Colors.white,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-        ),
-        navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: nexusPink,
-          elevation: 0,
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xfff7f7f7),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: false,
-          border: UnderlineInputBorder(
-            borderSide: BorderSide(color: Color(0xffdddddd)),
-          ),
-          enabledBorder: UnderlineInputBorder(
-            borderSide: BorderSide(color: Color(0xffdddddd)),
-          ),
-          focusedBorder: UnderlineInputBorder(
-            borderSide: BorderSide(color: nexusBlue, width: 2),
-          ),
-        ),
-      ),
+      theme: studioTheme(),
       home: AnimatedBuilder(
         animation: widget.session,
         builder: (context, _) {
@@ -120,6 +71,7 @@ class _WhatomateRootState extends State<WhatomateRoot> {
           final page = !widget.session.authenticated
               ? LoginScreen(session: widget.session)
               : MainShell(
+                  key: ValueKey(widget.session.organizationId),
                   api: widget.api,
                   session: widget.session,
                   realtime: widget.realtime,
@@ -144,7 +96,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final server = TextEditingController();
+  final server = TextEditingController(text: 'https://one.codait.uk');
   final email = TextEditingController();
   final password = TextEditingController();
   bool obscure = true;
@@ -177,17 +129,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> changeDomain() async {
+    final previous = server.text;
     final changed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Change Base Domain'),
+        title: const Text('Change workspace'),
         content: TextField(
           controller: server,
           autofocus: true,
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
             labelText: 'Server URL',
-            hintText: 'https://nexus.example.com',
+            hintText: 'https://one.codait.uk',
           ),
         ),
         actions: [
@@ -202,123 +155,166 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
-    if (changed == true && mounted) setState(() {});
+    if (changed != true) server.text = previous;
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Center(child: NexusLogo(size: 48)),
-                      const SizedBox(height: 34),
-                      Text(
-                        'Sign In To Nexus One',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Innovate, Design, and Craft with Nexus',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 16),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Pioneering creative solutions through cutting-edge\ntechnology and innovative design thinking.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(height: 1.5),
-                      ),
-                      const SizedBox(height: 52),
-                      TextField(
-                        controller: email,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          hintText: '@your email address',
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      TextField(
-                        controller: password,
-                        obscureText: obscure,
-                        onSubmitted: (_) => submit(),
-                        decoration: InputDecoration(
-                          hintText: 'enter your password',
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            onPressed: () => setState(() => obscure = !obscure),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 42),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 150,
-                            height: 48,
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: nexusBlue,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                              ),
-                              onPressed: widget.session.busy ? null : submit,
-                              child: widget.session.busy
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Text('Sign In'),
-                            ),
-                          ),
-                          const SizedBox(width: 38),
-                          TextButton(
-                            onPressed: null,
-                            child: const Text(
-                              'Google Login',
-                              style: TextStyle(color: Colors.black),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 80),
-                      TextButton(
-                        onPressed: changeDomain,
-                        child: Text(
-                          server.text.trim().isEmpty
-                              ? 'Change Base Domain'
-                              : 'Change Base Domain  •  ${server.text}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black),
-                        ),
-                      ),
-                    ],
+    final form = ColoredBox(
+      color: Colors.white,
+      child: Padding(
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < 390 ? 22 : 32,
+        ),
+        child: AutofillGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Sign in', style: display(40)),
+              const SizedBox(height: 12),
+              const Text(
+                'Use your work account to open your inbox and take calls.',
+                style: TextStyle(fontSize: 16, height: 1.45),
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.username],
+                decoration: const InputDecoration(
+                  labelText: 'Email address',
+                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: password,
+                obscureText: obscure,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) {
+                  if (!widget.session.busy) submit();
+                },
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  suffixIcon: IconButton(
+                    tooltip: obscure ? 'Show password' : 'Hide password',
+                    onPressed: () => setState(() => obscure = !obscure),
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(height: 30),
+              FilledButton(
+                onPressed: widget.session.busy ? null : submit,
+                style: FilledButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 18,
+                    horizontal: 20,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      widget.session.busy ? 'Signing in…' : 'Sign in',
+                      style: const TextStyle(fontSize: 17),
+                    ),
+                    const Icon(Icons.arrow_forward),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: changeDomain,
+                child: Row(
+                  children: [
+                    const Icon(Icons.dns_outlined, size: 17),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        server.text.replaceFirst(RegExp(r'^https?://'), ''),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Text('Change'),
+                  ],
+                ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+    return Scaffold(
+      backgroundColor: ice,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 760;
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ice, violet],
+                      stops: [.32, .32],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: wide ? box.maxWidth * .085 : 20,
+                      vertical: 28,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: CodaitWordmark(color: plum),
+                        ),
+                        SizedBox(height: wide ? 50 : 30),
+                        if (wide)
+                          Row(
+                            children: [
+                              Expanded(flex: 6, child: form),
+                              SizedBox(width: box.maxWidth * .07),
+                              Expanded(
+                                flex: 5,
+                                child: Text(
+                                  'Calls and chats, together.',
+                                  style: display(63, plum),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          form,
+                        const SizedBox(height: 30),
+                        const Text(
+                          'Codait Digital',
+                          style: TextStyle(
+                            color: plum,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -418,9 +414,13 @@ class _MainShellState extends State<MainShell> {
         body: Stack(
           children: [
             ToolsHubScreen(
+              key: ValueKey(widget.session.organizationId),
               repo: repo,
               session: widget.session,
               api: widget.api,
+              openAlerts: widget.push.supported
+                  ? () => _open(AlertsScreen(push: widget.push))
+                  : null,
               openChats: () => _open(
                 ConversationsScreen(
                   repo: repo,
@@ -441,13 +441,6 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             ),
-            if (widget.calls.state.active)
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 8,
-                child: ActiveCallBar(calls: widget.calls),
-              ),
           ],
         ),
       ),
@@ -601,11 +594,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                   ListTile(
                                     leading: const Icon(
                                       Icons.person_remove_outlined,
-                                      color: Colors.red,
+                                      color: const Color(0xff8a2b12),
                                     ),
                                     title: const Text(
                                       'Delete contact permanently',
-                                      style: TextStyle(color: Colors.red),
+                                      style: TextStyle(
+                                        color: const Color(0xff8a2b12),
+                                      ),
                                     ),
                                     subtitle: const Text(
                                       'Remove all related history',
@@ -645,7 +640,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                 ),
                                 FilledButton(
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.red,
+                                    backgroundColor: const Color(0xff8a2b12),
                                   ),
                                   onPressed: () => Navigator.pop(context, true),
                                   child: const Text('Delete permanently'),
@@ -1390,7 +1385,7 @@ class _DialerScreenState extends State<DialerScreen> {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Unknown number'),
-            content: Text('Create $number as a Whatomate contact?'),
+            content: Text('Create $number as a Codait One contact?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -1724,9 +1719,8 @@ class ActiveCallBar extends StatelessWidget {
                   Text(
                     '${s.status} • ${_duration(s.seconds)}',
                     style: TextStyle(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onInverseSurface.withValues(alpha: .75),
+                      color: Theme.of(context).colorScheme.onInverseSurface
+                          .withValues(alpha: .75),
                     ),
                   ),
                 ],
@@ -1743,7 +1737,9 @@ class ActiveCallBar extends StatelessWidget {
               color: Theme.of(context).colorScheme.onInverseSurface,
             ),
             IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: Colors.red),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xff8a2b12),
+              ),
               onPressed: calls.hangup,
               icon: const Icon(Icons.call_end),
             ),
@@ -2154,9 +2150,8 @@ class _SectionTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -2231,9 +2226,9 @@ void _jsonDialog(BuildContext context, String title, dynamic value) =>
         ],
       ),
     );
-void _snack(BuildContext context, String message) => ScaffoldMessenger.of(
-  context,
-).showSnackBar(SnackBar(content: Text(message)));
+void _snack(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
 String _contactName(Map<String, dynamic> c) =>
     (c['profile_name'] ?? c['name'] ?? c['phone_number'] ?? 'Unknown')
         .toString();
